@@ -1,5 +1,5 @@
 {
-  "stand": "2026-11-28T01:54:49Z",
+  "stand": "2026-11-28T08:06:36Z",
   "bezirke": {
     "klagenfurt-stadt": {
       "name": "Klagenfurt am Wörthersee",
@@ -33,7 +33,7 @@
     },
     "spittal": {
       "name": "Bezirk Spittal an der Drau",
-      "strassen": 1674,
+      "strassen": 1671,
       "ok": true
     },
     "st-veit": {
@@ -43,7 +43,7 @@
     },
     "voelkermarkt": {
       "name": "Bezirk Völkermarkt",
-      "strassen": 1190,
+      "strassen": 1188,
       "ok": true
     },
     "wolfsberg": {
