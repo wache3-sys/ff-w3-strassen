@@ -1,0 +1,34 @@
+name: Straßen aktualisieren
+
+on:
+  schedule:
+    # monatlich am 25. um 02:00 UTC – hält den Workflow aktiv (GitHub pausiert
+    # Zeitpläne nach 60 Tagen ohne Aktivität); der Flow übernimmt vierteljährlich.
+    - cron: "0 2 25 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: strassen
+  cancel-in-progress: false
+
+jobs:
+  laden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Daten aus OpenStreetMap laden
+        run: python strassen.py
+      - name: Änderungen speichern
+        run: |
+          git config user.name "strassen-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add daten
+          git commit -m "Straßendaten $(date -u +%Y-%m-%d)" || echo "keine Änderungen"
+          git push
