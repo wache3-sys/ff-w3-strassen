@@ -1,0 +1,55 @@
+{
+  "stand": "2026-11-28T01:54:49Z",
+  "bezirke": {
+    "klagenfurt-stadt": {
+      "name": "Klagenfurt am Wörthersee",
+      "strassen": 1501,
+      "ok": true
+    },
+    "villach-stadt": {
+      "name": "Villach",
+      "strassen": 873,
+      "ok": true
+    },
+    "klagenfurt-land": {
+      "name": "Bezirk Klagenfurt-Land",
+      "strassen": 1828,
+      "ok": true
+    },
+    "villach-land": {
+      "name": "Bezirk Villach-Land",
+      "strassen": 2221,
+      "ok": true
+    },
+    "feldkirchen": {
+      "name": "Bezirk Feldkirchen",
+      "strassen": 866,
+      "ok": true
+    },
+    "hermagor": {
+      "name": "Bezirk Hermagor",
+      "strassen": 476,
+      "ok": true
+    },
+    "spittal": {
+      "name": "Bezirk Spittal an der Drau",
+      "strassen": 1674,
+      "ok": true
+    },
+    "st-veit": {
+      "name": "Bezirk St. Veit an der Glan",
+      "strassen": 1671,
+      "ok": true
+    },
+    "voelkermarkt": {
+      "name": "Bezirk Völkermarkt",
+      "strassen": 1190,
+      "ok": true
+    },
+    "wolfsberg": {
+      "name": "Bezirk Wolfsberg",
+      "strassen": 1177,
+      "ok": true
+    }
+  }
+}
