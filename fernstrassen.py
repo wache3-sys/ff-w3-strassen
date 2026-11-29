@@ -85,6 +85,22 @@ def km_text(v):
     return (f"{f:.1f}".rstrip("0").rstrip(".")) if f < 2000 else None
 
 
+def km_bereinigt(menge):
+    """Ausreißer entfernen (größte zusammenhängende Gruppe, Lücken < 40 km) und ganze km dazwischen ergänzen."""
+    werte = sorted({float(v) for v in menge})
+    gruppen, akt = [], [werte[0]]
+    for v in werte[1:]:
+        if v - akt[-1] > 40:
+            gruppen.append(akt)
+            akt = [v]
+        else:
+            akt.append(v)
+    gruppen.append(akt)
+    g = max(gruppen, key=len)
+    alle = set(g) | set(range(int(math.floor(g[0])), int(math.ceil(g[-1])) + 1))
+    return [(f"{v:.1f}".rstrip("0").rstrip(".")) for v in sorted(alle)]
+
+
 def main():
     d = holen(ABFRAGE)
     wache = WACHE
@@ -146,12 +162,16 @@ def main():
         prio = 1 if dist <= 15 else 2 if dist <= 40 else 3
         art = ART[ref[0]]
         if km[ref]:
-            werte = sorted(km[ref], key=float)
+            werte = km_bereinigt(km[ref])
             hinweis = f"{art} · km {werte[0]}–{werte[-1]} (Kilometersteine)"
         else:
             werte = [str(i) for i in range(0, int(math.ceil(s["laenge"])) + 1)]
             hinweis = f"{art} · km 0–{werte[-1]} (ungefähr, aus Länge)"
-        zeilen.append((prio, dist, f"f|{titel}|{';'.join(werte)}|{hinweis}|{prio}|{dist:.1f}"))
+        km_liste = ';'.join(werte)
+        zeilen.append((prio, dist, f"f|{titel}|{km_liste}|{hinweis}|{prio}|{dist:.1f}"))
+        # zweiter Eintrag, der mit dem Namen beginnt ("Packer Straße (B70)"), damit die App ihn auch so findet
+        if name and ref not in name:
+            zeilen.append((prio, dist + 0.001, f"f|{name} ({ref})|{km_liste}|{hinweis}|{prio}|{dist:.1f}"))
     zeilen.sort(key=lambda z: (z[0], z[1]))
     if len(zeilen) < 50:
         raise RuntimeError(f"nur {len(zeilen)} Straßen – verworfen")
