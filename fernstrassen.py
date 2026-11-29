@@ -27,11 +27,11 @@ ART = {"A": "Autobahn", "S": "Schnellstraße", "B": "Bundesstraße", "L": "Lande
 
 ABFRAGE = """[out:json][timeout:900];
 area["name"="Kärnten"]["admin_level"="4"]->.k;
-nwr(area.k)["amenity"="fire_station"]["name"~"Sandhof|St\\\\.? ?Georgen",i];out center tags;
+nwr(area.k)["amenity"="fire_station"]["name"~"Sandhof|St\\\\.? ?Georgen",i];out center;
 way(area.k)["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified)(_link)?$"]["ref"~"^[ABSL] ?[0-9]"];
 out tags geom;
 node(area.k)["highway"="milestone"];
-out tags;
+out;
 """
 
 
@@ -107,7 +107,7 @@ def main():
             s["geom"].append(g)
             if not t["highway"].endswith("_link"):
                 s["laenge"] += sum(km_abstand(g[i], g[i + 1]) for i in range(len(g) - 1))
-        elif e["type"] == "node" and e.get("tags", {}).get("distance"):
+        elif e["type"] == "node" and "lat" in e and t.get("distance"):
             steine.append(((e["lat"], e["lon"]), t))
     print(f"Wache: {wache}, Straßen: {len(strassen)}, Kilometersteine: {len(steine)}", flush=True)
 
