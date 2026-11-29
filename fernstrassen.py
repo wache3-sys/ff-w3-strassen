@@ -23,6 +23,8 @@ SERVER = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.syst
           "https://overpass.private.coffee/api/interpreter"]
 UA = "FF-W3-Strassenliste/1.0 (OpenStreetMap-Daten fuer interne Einsatzberichte)"
 ZIEL = Path(__file__).parent / "daten"
+# feste Kilometerbereiche für das Einsatzgebiet (ganze km, Vorgabe der Wache)
+KM_VORGABE = {"A2": (290, 340)}
 ART = {"A": "Autobahn", "S": "Schnellstraße", "B": "Bundesstraße", "L": "Landesstraße"}
 
 ABFRAGE = """[out:json][timeout:900];
@@ -161,7 +163,11 @@ def main():
         dist = min(km_abstand(wache, pt) for g in s["geom"] for pt in g[::3] + [g[-1]])
         prio = 1 if dist <= 15 else 2 if dist <= 40 else 3
         art = ART[ref[0]]
-        if km[ref]:
+        if ref in KM_VORGABE:
+            von, bis = KM_VORGABE[ref]
+            werte = [str(i) for i in range(von, bis + 1)]
+            hinweis = f"{art} · km {von}–{bis}"
+        elif km[ref]:
             werte = km_bereinigt(km[ref])
             hinweis = f"{art} · km {werte[0]}–{werte[-1]} (Kilometersteine)"
         else:
