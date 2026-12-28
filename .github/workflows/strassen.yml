@@ -3,7 +3,7 @@ name: Straßen aktualisieren
 on:
   schedule:
     # monatlich am 25. um 02:00 UTC – hält den Workflow aktiv (GitHub pausiert
-    # Zeitpläne nach 60 Tagen ohne Aktivität); der Flow übernimmt vierteljährlich.
+    # Zeitpläne nach 60 Tagen ohne Aktivität); der Flow übernimmt monatlich.
     - cron: "0 2 25 * *"
   workflow_dispatch:
 
