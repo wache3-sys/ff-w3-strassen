@@ -3,13 +3,16 @@
 Datenquelle für die App **Tätigkeitsbericht W3** (Wache 3 Klagenfurt / FF St. Georgen am Sandhof).
 
 - `strassen.py` lädt Straßen und Hausnummern aller Kärntner Bezirke aus OpenStreetMap (Overpass-API).
-- `.github/workflows/strassen.yml` führt das Skript am 25. jedes Monats aus und speichert das Ergebnis in `daten/`.
-- `daten/<bezirk>.csv`: je Zeile `s|Straße|Hausnummern (;-getrennt)|Gemeinde`
+- `entfernungen.py` ergänzt danach die Fahrstrecke ab Rüsthaus (St. Georgener Straße 8) in Kilometern, berechnet aus dem Straßennetz und den Adressen von Overture Maps. Die neueste Ausgabe findet das Skript selbst.
+- `.github/workflows/strassen.yml` führt beide Skripte am 25. jedes Monats aus und speichert das Ergebnis in `daten/`.
+- `daten/<bezirk>.csv`: je Zeile `s|Straße|Hausnummern (;-getrennt)|Gemeinde|km|Nr=km;Nr=km`. Die letzten beiden Felder können leer sein. Einzelne Hausnummern stehen nur dort, wo sie mehr als 0,8 km auseinanderliegen.
 - `daten/stand.json`: Zeitpunkt und Ergebnis des letzten Laufs.
 
 Ein Power-Automate-Flow gleicht diese Dateien vierteljährlich mit der SharePoint-Liste „Straßen“ ab
-(fehlende Straßen und Hausnummern werden ergänzt, nichts wird gelöscht).
+(fehlende Straßen, Hausnummern und Entfernungen werden ergänzt, nichts wird gelöscht).
 
 Manuell starten: **Actions → Straßen aktualisieren → Run workflow**.
 
 Daten © OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL).
+
+Entfernungen berechnet mit Daten der Overture Maps Foundation (overturemaps.org), darin OpenStreetMap (ODbL) und österreichische Adressdaten.
