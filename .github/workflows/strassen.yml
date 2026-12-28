@@ -25,6 +25,14 @@ jobs:
           python-version: "3.12"
       - name: Daten aus OpenStreetMap laden
         run: python strassen.py
+      - name: Entfernungen ab Rüsthaus ergänzen
+        id: entfernungen
+        # Scheitert die Berechnung, bleiben die alten Werte stehen und die Straßen
+        # werden trotzdem gespeichert. Der letzte Schritt meldet den Fehler.
+        continue-on-error: true
+        run: |
+          pip install --quiet -r requirements.txt
+          python entfernungen.py
       - name: Änderungen speichern
         run: |
           git config user.name "strassen-bot"
@@ -32,3 +40,8 @@ jobs:
           git add daten
           git commit -m "Straßendaten $(date -u +%Y-%m-%d)" || echo "keine Änderungen"
           git push
+      - name: Fehler bei den Entfernungen melden
+        if: steps.entfernungen.outcome == 'failure'
+        run: |
+          echo "::error::Entfernungen konnten nicht neu berechnet werden, die bisherigen Werte bleiben stehen."
+          exit 1
