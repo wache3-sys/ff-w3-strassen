@@ -1,5 +1,5 @@
 {
-  "stand": "2026-12-25T02:40:32Z",
+  "stand": "2026-12-28T20:54:56Z",
   "bezirke": {
     "klagenfurt-stadt": {
       "name": "Klagenfurt am Wörthersee",
@@ -51,5 +51,12 @@
       "strassen": 1178,
       "ok": true
     }
+  },
+  "entfernungen": {
+    "ok": true,
+    "mit": 12560,
+    "ohne": 901,
+    "ausgabe": "2026-12-16.0",
+    "stand": "2026-12-28T20:59:02Z"
   }
 }
