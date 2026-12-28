@@ -8,7 +8,7 @@ Datenquelle für die App **Tätigkeitsbericht W3** (Wache 3 Klagenfurt / FF St. 
 - `daten/<bezirk>.csv`: je Zeile `s|Straße|Hausnummern (;-getrennt)|Gemeinde|km|Nr=km;Nr=km`. Die letzten beiden Felder können leer sein. Einzelne Hausnummern stehen nur dort, wo sie mehr als 0,8 km auseinanderliegen.
 - `daten/stand.json`: Zeitpunkt und Ergebnis des letzten Laufs.
 
-Ein Power-Automate-Flow gleicht diese Dateien vierteljährlich mit der SharePoint-Liste „Straßen“ ab
+Ein Power-Automate-Flow gleicht diese Dateien monatlich mit der SharePoint-Liste „Straßen“ ab
 (fehlende Straßen, Hausnummern und Entfernungen werden ergänzt, nichts wird gelöscht).
 
 Manuell starten: **Actions → Straßen aktualisieren → Run workflow**.
