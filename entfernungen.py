@@ -7,6 +7,12 @@ Zeilenformat danach:
   keine passende Straße gefunden wurde.
 - Nr=km: nur bei Straßen, deren Hausnummern mehr als 0,8 km auseinanderliegen.
 
+Davor werden Ortschaften ohne Straßennamen ergänzt (z. B. „Sabosach 23“): Dort
+steht der Ortsname an der Stelle der Straße, in den Straßendaten von
+OpenStreetMap kommen sie deshalb nicht vor. Die Adressen stammen aus dem
+österreichischen Adressregister (über Overture Maps). Straßen ganz ohne
+Hausnummern bekommen von dort ebenfalls ihre Nummern.
+
 Quelle: Straßennetz und Adressen aus Overture Maps (öffentlicher Speicher, ohne
 Anmeldung). Die neueste Ausgabe wird selbst gefunden, es ist nichts von Hand
 einzustellen. Scheitert die Berechnung, bleiben die zuletzt gespeicherten Werte
@@ -21,6 +27,8 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+from strassen import natuerlich
 
 ZIEL = Path(__file__).parent / "daten"
 RUESTHAUS = (46.6530041, 14.3303541)  # St. Georgener Straße 8, Klagenfurt
@@ -196,6 +204,51 @@ def berechnen(segmente, adressen, gebiete, strassen):
     return aus
 
 
+# ---------- Ortschaften ohne Straßennamen ----------
+
+def gleich(x: str) -> str:
+    """Schreibweisen zusammenführen, damit keine Straße doppelt entsteht."""
+    x = re.sub(r"\bdoktor\b", "dr", x.lower())
+    x = re.sub(r"\bvon\b", "v", x)
+    return norm(x).replace("ß", "ss")
+
+
+def ergaenzen(adressen, inhalt: dict) -> int:
+    """Trägt fehlende Ortschaften und fehlende Hausnummern in inhalt ein. Gibt die Zahl neuer Zeilen zurück."""
+    datei, vorhanden = {}, {}
+    for d, zz in inhalt.items():
+        for z in zz:
+            datei.setdefault(norm(z[3]), (d, z[3]))
+            vorhanden.setdefault((gleich(z[1]), norm(z[3])), z)
+    nummern, titel = collections.defaultdict(set), {}
+    for x in adressen.to_pylist():
+        if x["country"] != "AT" or not x["street"] or not x["number"] or not x["address_levels"]:
+            continue
+        gemeinde = norm(x["address_levels"][0]["value"] or "")
+        if gemeinde not in datei or "|" in x["street"]:
+            continue
+        key = gleich(x["street"]), gemeinde
+        nummern[key].add(x["number"].strip())
+        titel.setdefault(key, re.sub(r"^Sankt ", "St. ", x["street"].strip()))
+    neu = 0
+    for key, menge in nummern.items():
+        liste = ";".join(sorted(menge, key=natuerlich))
+        if key in vorhanden:
+            if not vorhanden[key][2]:
+                vorhanden[key][2] = liste
+            continue
+        # „Auen-Quellenweg“: fehlt nur der Ortsteil, steht die Straße schon in der Liste
+        teile = re.split(r"[-/]", titel[key])
+        if any((gleich("-".join(teile[i:])), key[1]) in vorhanden for i in range(1, len(teile))):
+            continue
+        d, gemeinde = datei[key[1]]
+        inhalt[d].append(["s", titel[key], liste, gemeinde])
+        neu += 1
+    for zz in inhalt.values():
+        zz.sort(key=lambda z: (z[3], natuerlich(z[1])))
+    return neu
+
+
 # ---------- Dateien ----------
 
 def zeilen_lesen(text: str) -> list[list[str]]:
@@ -219,7 +272,10 @@ def main() -> int:
         for ausgabe in ausgaben(f)[:2]:  # ist die neueste noch unvollständig, die davor nehmen
             try:
                 print(f"Overture Maps {ausgabe}", flush=True)
-                neu = berechnen(*laden(f, ausgabe), strassen)
+                daten = laden(f, ausgabe)
+                print(f"  {ergaenzen(daten[1], inhalt)} Ortschaften ohne Straßennamen ergänzt", flush=True)
+                strassen = [(z[1], z[2], z[3]) for zz in inhalt.values() for z in zz]
+                neu = berechnen(*daten, strassen)
                 anteil = len(neu) / len(strassen)
                 if anteil < MINDESTANTEIL:
                     raise RuntimeError(f"nur {anteil:.0%} der Straßen mit Entfernung – verworfen")
