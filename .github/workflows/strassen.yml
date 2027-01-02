@@ -6,6 +6,11 @@ on:
     # Zeitpläne nach 60 Tagen ohne Aktivität); der Flow übernimmt monatlich.
     - cron: "0 2 25 * *"
   workflow_dispatch:
+    inputs:
+      nur_orte:
+        description: Nur Lokale und Geschäfte prüfen (Straßen nicht neu laden)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -23,16 +28,23 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Programmpakete laden
+        continue-on-error: true
+        run: pip install --quiet -r requirements.txt
       - name: Daten aus OpenStreetMap laden
+        if: ${{ !inputs.nur_orte }}
         run: python strassen.py
       - name: Entfernungen ab Rüsthaus ergänzen
         id: entfernungen
         # Scheitert die Berechnung, bleiben die alten Werte stehen und die Straßen
         # werden trotzdem gespeichert. Der letzte Schritt meldet den Fehler.
         continue-on-error: true
-        run: |
-          pip install --quiet -r requirements.txt
-          python entfernungen.py
+        if: ${{ !inputs.nur_orte }}
+        run: python entfernungen.py
+      - name: Neue und geschlossene Orte suchen
+        id: orte
+        continue-on-error: true
+        run: python orte.py
       - name: Änderungen speichern
         run: |
           git config user.name "strassen-bot"
@@ -44,4 +56,9 @@ jobs:
         if: steps.entfernungen.outcome == 'failure'
         run: |
           echo "::error::Entfernungen konnten nicht neu berechnet werden, die bisherigen Werte bleiben stehen."
+          exit 1
+      - name: Fehler bei den Orten melden
+        if: always() && steps.orte.outcome == 'failure'
+        run: |
+          echo "::error::Lokale und Geschäfte konnten nicht geprüft werden, die Liste der Änderungen bleibt unverändert."
           exit 1
