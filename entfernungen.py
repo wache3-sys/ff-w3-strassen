@@ -1,11 +1,16 @@
-"""Ergänzt in daten/<bezirk>.csv die Entfernung ab Rüsthaus (Fahrstrecke in km).
+"""Ergänzt in daten/<bezirk>.csv Entfernung ab Rüsthaus (Fahrstrecke in km) und Postleitzahl.
 
 Zeilenformat danach:
-    s|<Straße>|<Hausnummern>|<Gemeinde>|<km>|<Nr=km;Nr=km;…>
+    s|<Straße>|<Hausnummern>|<Gemeinde>|<km>|<Nr=km;Nr=km;…>|<Postleitzahl>
 
 - km: typischer Wert der Straße, eine Nachkommastelle, Dezimalpunkt. Leer, wenn
   keine passende Straße gefunden wurde.
 - Nr=km: nur bei Straßen, deren Hausnummern mehr als 0,8 km auseinanderliegen.
+- Postleitzahl laut österreichischem Adressregister. Hat eine Straße mehrere,
+  steht die häufigste zuerst, danach jede Abweichung mit ihren Hausnummern:
+  „9020&9073=12;14a&9061=101&?=7“. Hinter „?“ stehen Nummern, die das Register
+  nicht oder nicht eindeutig zuordnet. Leer: nicht belegbar. Der Flow macht aus
+  „&“ das Zeichen „|“, das in dieser Datei schon die Felder trennt.
 
 Davor werden Ortschaften ohne Straßennamen ergänzt (z. B. „Sabosach 23“): Dort
 steht der Ortsname an der Stelle der Straße, in den Straßendaten von
@@ -88,7 +93,7 @@ def laden(f, ausgabe: str):
     return (
         tabelle(f, ausgabe, "transportation", "segment",
                 ["geometry", "class", "subtype", "names", "connectors", "access_restrictions"]),
-        tabelle(f, ausgabe, "addresses", "address", ["geometry", "street", "number", "country", "address_levels"]),
+        tabelle(f, ausgabe, "addresses", "address", ["geometry", "street", "number", "country", "address_levels", "postcode"]),
         tabelle(f, ausgabe, "divisions", "division_area", ["geometry", "names", "country", "subtype"]),
     )
 
@@ -249,6 +254,86 @@ def ergaenzen(adressen, inhalt: dict) -> int:
     return neu
 
 
+# ---------- Postleitzahlen ----------
+
+def postleitzahlen(segmente, adressen, gebiete, strassen) -> dict:
+    """{(Straße, Gemeinde): '9020' oder '9020&9073=12;14a&?=7'}, nur belegbare Werte.
+
+    1. Adressen derselben Straße in derselben Gemeinde.
+    2. Straßen ohne Adressen: Haben alle Adressen entlang der Straße dieselbe
+       Postleitzahl, gilt sie auch hier.
+    3. Gemeinden mit nur einer Postleitzahl.
+    """
+    import numpy as np
+    import shapely
+    from scipy.spatial import cKDTree
+
+    adr = [x for x in adressen.to_pylist() if x["country"] == "AT" and x["street"] and x["address_levels"]
+           and re.fullmatch(r"\d{4}", x["postcode"] or "")]
+    je_strasse = collections.defaultdict(lambda: collections.defaultdict(set))
+    ortsteil = collections.defaultdict(lambda: collections.defaultdict(set))
+    je_gemeinde = collections.defaultdict(set)
+    for x in adr:
+        g, n = norm(x["address_levels"][0]["value"] or ""), hnr(x["number"])
+        je_gemeinde[g].add(x["postcode"])
+        je_strasse[gleich(x["street"]), g][n].add(x["postcode"])
+        teile = re.split(r"[-/]", x["street"])
+        for i in range(1, len(teile)):  # „Auen-Quellenweg“ heißt in der Liste „Quellenweg“
+            ortsteil[gleich("-".join(teile[i:])), g][n].add(x["postcode"])
+
+    baum = cKDTree(shapely.get_coordinates(shapely.from_wkb([x["geometry"] for x in adr])) * [KX, KY])
+    gem = [(norm(x["names"]["primary"]), shapely.from_wkb(x["geometry"])) for x in gebiete.to_pylist()
+           if x["country"] == "AT" and x["subtype"] in ("locality", "county")]
+    flaechen = shapely.STRtree([g for _, g in gem])
+    offen = {(gleich(s), norm(g)) for s, _, g in strassen} - set(je_strasse)
+    namen = {s for s, _ in offen}
+    punkte, wem = [], []
+    for geo, n in zip(segmente["geometry"].to_pylist(), segmente["names"].to_pylist()):
+        treffer = {gleich(v) for v in {(n or {}).get("primary")} | {r["value"] for r in (n or {}).get("rules") or []}
+                   if v} & namen
+        if treffer:
+            # alle 50 m ein Punkt, damit auch gerade Straßen ganz erfasst sind
+            p = shapely.get_coordinates(shapely.segmentize(shapely.transform(
+                shapely.from_wkb(geo), lambda c: c * [KX, KY]), 50))
+            punkte.append(p)
+            wem += [treffer] * len(p)
+    entlang = collections.defaultdict(set)
+    if punkte:
+        p = np.concatenate(punkte)
+        weg, nah = baum.query(p, k=3)
+        for i, g in zip(*[z.tolist() for z in flaechen.query(shapely.points(p / [KX, KY]), predicate="within")]):
+            werte = {adr[a]["postcode"] for w, a in zip(weg[i], nah[i]) if w < 1000} or {""}
+            for s in wem[i]:
+                entlang[s, gem[g][0]] |= werte
+
+    aus = {}
+    for strasse, nummern, gemeinde in strassen:
+        key = gleich(strasse), norm(gemeinde)
+        a = je_strasse.get(key) or ortsteil.get(key)
+        if not a:
+            werte = entlang.get(key) or set()
+            werte = werte if len(werte) == 1 and "" not in werte else je_gemeinde.get(key[1], set())
+            if len(werte) == 1:
+                aus[strasse, gemeinde] = next(iter(werte))
+            continue
+        zahl = collections.Counter(p for w in a.values() for p in w)
+        haupt = min(zahl, key=lambda p: (-zahl[p], p))
+        if len(zahl) == 1:
+            aus[strasse, gemeinde] = haupt
+            continue
+        teile, liste = collections.defaultdict(list), [x.strip() for x in nummern.split(";") if x.strip()]
+        # auch Nummern, die nur das Register kennt, damit von Hand getippte stimmen
+        for x in liste + sorted(set(a) - {hnr(x) for x in liste} - {""}, key=natuerlich):
+            w = a.get(hnr(x), set())
+            if len(w) != 1:
+                teile["?"].append(x)
+            elif haupt not in w:
+                teile[next(iter(w))].append(x)
+        aus[strasse, gemeinde] = "&".join(
+            [haupt] + [f"{p}={';'.join(teile[p])}" for p in sorted(teile, key=lambda p: (p == "?", p))])
+    return aus
+
+
 # ---------- Dateien ----------
 
 def zeilen_lesen(text: str) -> list[list[str]]:
@@ -256,17 +341,17 @@ def zeilen_lesen(text: str) -> list[list[str]]:
 
 
 def letzter_stand(datei: Path) -> dict:
-    """Entfernungen aus der zuletzt gespeicherten Fassung (vor dem Neuladen der Straßen)."""
+    """Entfernungen und Postleitzahlen aus der zuletzt gespeicherten Fassung (vor dem Neuladen der Straßen)."""
     r = subprocess.run(["git", "show", f"HEAD:daten/{datei.name}"], cwd=ZIEL.parent,
                        capture_output=True, text=True, encoding="utf-8")
-    return {(z[1], z[3]): (z[4], z[5]) for z in zeilen_lesen(r.stdout) if len(z) >= 6 and z[4]}
+    return {(z[1], z[3]): (z[4], z[5], z[6] if len(z) > 6 else "") for z in zeilen_lesen(r.stdout) if len(z) >= 6}
 
 
 def main() -> int:
     dateien = [d for d in sorted(ZIEL.glob("*.csv")) if d.name != "fernstrassen.csv"]
     inhalt = {d: zeilen_lesen(d.read_text(encoding="utf-8")) for d in dateien}
     strassen = [(z[1], z[2], z[3]) for zz in inhalt.values() for z in zz]
-    neu, ausgabe, fehler = {}, None, None
+    neu, plz, ausgabe, fehler = {}, {}, None, None
     try:
         f = speicher()
         for ausgabe in ausgaben(f)[:2]:  # ist die neueste noch unvollständig, die davor nehmen
@@ -279,33 +364,41 @@ def main() -> int:
                 anteil = len(neu) / len(strassen)
                 if anteil < MINDESTANTEIL:
                     raise RuntimeError(f"nur {anteil:.0%} der Straßen mit Entfernung – verworfen")
+                plz = postleitzahlen(*daten, strassen)
+                anteil = len(plz) / len(strassen)
+                if anteil < MINDESTANTEIL:
+                    raise RuntimeError(f"nur {anteil:.0%} der Straßen mit Postleitzahl – verworfen")
                 fehler = None
                 break
             except Exception as e:  # noqa: BLE001
-                neu, fehler = {}, f"{ausgabe}: {e}"
+                neu, plz, fehler = {}, {}, f"{ausgabe}: {e}"
                 print(f"  FEHLER {fehler}", flush=True)
         if not neu and not fehler:
             fehler = "keine Ausgabe von Overture Maps gefunden"
     except Exception as e:  # noqa: BLE001
         fehler = str(e)
         print(f"FEHLER {fehler}", flush=True)
-    mit = 0
+    mit = mit_plz = 0
     for d, zz in inhalt.items():
-        werte = {**letzter_stand(d), **neu}
+        alt = letzter_stand(d)
         aus = []
         for z in zz:
-            km, einzeln = werte.get((z[1], z[3]), ("", ""))
+            key = z[1], z[3]
+            vorher = alt.get(key, ("", "", ""))
+            km, einzeln = neu.get(key) or vorher[:2]
+            p = plz.get(key) or vorher[2]
             mit += bool(km)
-            aus.append("|".join(z[:4] + [km, einzeln]))
+            mit_plz += bool(p)
+            aus.append("|".join(z[:4] + [km, einzeln, p]))
         d.write_text("\n".join(aus) + "\n", encoding="utf-8")
     stand = json.loads((ZIEL / "stand.json").read_text(encoding="utf-8"))
     alt = stand.get("entfernungen", {})
-    stand["entfernungen"] = {"ok": not fehler, "mit": mit, "ohne": len(strassen) - mit,
+    stand["entfernungen"] = {"ok": not fehler, "mit": mit, "ohne": len(strassen) - mit, "mit_plz": mit_plz,
                              "ausgabe": alt.get("ausgabe") if fehler else ausgabe,
                              "stand": alt.get("stand") if fehler else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                              **({"fehler": fehler} if fehler else {})}
     (ZIEL / "stand.json").write_text(json.dumps(stand, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"{mit} von {len(strassen)} Straßen mit Entfernung", flush=True)
+    print(f"{mit} von {len(strassen)} Straßen mit Entfernung, {mit_plz} mit Postleitzahl", flush=True)
     return 1 if fehler else 0
 
 
